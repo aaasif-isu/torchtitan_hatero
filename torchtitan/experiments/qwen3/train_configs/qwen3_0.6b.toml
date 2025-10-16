@@ -60,3 +60,13 @@ components = ["model", "loss"]
 enable_fsdp_float8_all_gather = false
 precompute_float8_dynamic_scale_for_fsdp = false
 filter_fqns = ["output"]
+
+[debug]
+enable_hardware_summary = false
+enable_model_print = false
+enable_calibration = true # TP/DP/PP comms
+enable_block_calibration = false # local block TFLOPs/s
+enable_hatero_split = true
+cuda_delay_pp_ranks = [2]
+cuda_delay_ms = 8.0
+enable_flop_dump = false

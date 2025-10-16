@@ -8,6 +8,10 @@ import logging
 import os
 import sys
 
+# --- NEW: Get the Local Rank (GPU Index) from the environment ---
+# This variable is set by torchrun to 0, 1, 2, etc.
+RANK_ID = os.environ.get("LOCAL_RANK", "0") # Default to 0 for non-distributed runs
+# -----------------------------------------------------------------
 
 logger = logging.getLogger()
 
@@ -17,9 +21,19 @@ def init_logger() -> None:
     logger.handlers.clear()
     ch = logging.StreamHandler(sys.stdout)
     ch.setLevel(logging.INFO)
+
+    # --- MODIFIED LINE: Inject the Rank ID into the log format ---
+    # The f-string is used to prefix the entire message with the rank.
     formatter = logging.Formatter(
-        "[titan] %(asctime)s - %(name)s - %(levelname)s - %(message)s"
+        f"[titan] [RANK {RANK_ID}] %(asctime)s - %(name)s - %(levelname)s - %(message)s"
     )
+    # -------------------------------------------------------------
+
+
+    # formatter = logging.Formatter(
+    #     "[titan] %(asctime)s - %(name)s - %(levelname)s - %(message)s"
+    # )
+    
     ch.setFormatter(formatter)
     logger.addHandler(ch)
 

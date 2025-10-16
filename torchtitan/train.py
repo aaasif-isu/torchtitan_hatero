@@ -33,6 +33,9 @@ from torchtitan.tools.profiling import (
     maybe_enable_profiling,
 )
 
+#import for find out the GPU info
+from torchtitan.tools.discovery import quick_discover, pretty_print_manifest
+import torch.distributed as dist
 
 class Trainer(torch.distributed.checkpoint.stateful.Stateful):
     # core configs
@@ -93,6 +96,15 @@ class Trainer(torch.distributed.checkpoint.stateful.Stateful):
             enable_cpu_backend=job_config.training.enable_cpu_offload,
             base_folder=job_config.job.dump_folder,
         )
+
+
+        # quick hardware discovery and manifest writing
+        if job_config.debug.enable_hardware_summary:
+            manifest = quick_discover(save_dir=job_config.job.dump_folder)
+            pretty_print_manifest(manifest, dist.get_rank())
+
+
+
         world_size = int(os.environ["WORLD_SIZE"])
         parallelism_config = job_config.parallelism
         self.parallel_dims = parallel_dims = ParallelDims(
@@ -107,6 +119,25 @@ class Trainer(torch.distributed.checkpoint.stateful.Stateful):
         )
 
         world_mesh = parallel_dims.world_mesh
+
+        # ---- decide per-rank calibration delay (needs PP mesh) ----
+        calib_sleep_cycles = 0
+        try:
+            delay_ms = float(getattr(job_config.debug, "cuda_delay_ms", 0) or 0)
+            targets  = getattr(job_config.debug, "cuda_delay_pp_ranks", [])
+            targets  = {int(targets)} if isinstance(targets, int) else set(int(x) for x in (targets or []))
+        except Exception:
+            delay_ms, targets = 0.0, set()
+
+        if delay_ms > 0 and parallel_dims.pp_enabled:
+            pp_mesh = world_mesh["pp"]
+            my_pp_rank = pp_mesh.get_local_rank()
+            if (not targets) or (my_pp_rank in targets):
+                # ~1e6 cycles ≈ ~1 ms on NVIDIA GPUs
+                calib_sleep_cycles = int(delay_ms * 1_000_000)
+        # -----------------------------------------------------------
+
+
         if parallel_dims.dp_enabled:
             dp_mesh = world_mesh["dp"]
             dp_degree, dp_rank = dp_mesh.size(), dp_mesh.get_local_rank()
@@ -151,6 +182,122 @@ class Trainer(torch.distributed.checkpoint.stateful.Stateful):
         model_args.update_from_config(job_config)
         self.model_args = model_args
 
+
+        # ---- comm calibration (model-aware, no .get(), safe for PP-only) ----
+        if job_config.debug.enable_calibration:
+            from torchtitan.tools.calibration import measure_allreduce_gbps
+
+            mesh = self.parallel_dims.world_mesh
+            tp_mesh = mesh["tp"] if self.parallel_dims.tp_enabled else None
+            dp_mesh = mesh["dp"] if self.parallel_dims.dp_enabled else None
+            tp_pg = getattr(tp_mesh, "process_group", None) if tp_mesh is not None else None
+            dp_pg = getattr(dp_mesh, "process_group", None) if dp_mesh is not None else None
+
+            # Try to infer hidden size from model args (covers LLaMA/transformer variants)
+            hidden = (
+                getattr(self.model_args, "hidden_size", None)
+                or getattr(self.model_args, "n_embed", None)
+                or getattr(self.model_args, "n_embd", None)
+                or getattr(self.model_args, "dim", None)
+            )
+
+            # If we have a hidden size and TP degree, probe using a representative shard of a linear weight
+            #   approx size ≈ (hidden x hidden) / tp_degree
+            tp_deg = self.parallel_dims.tp_degree if self.parallel_dims.tp_enabled else 1
+            model_based_probe = None
+            if hidden is not None and tp_deg > 0:
+                model_based_probe = max(1, (hidden * hidden) // tp_deg)
+
+            # Always keep a tiny fallback so calibration never crashes if args are unusual
+            fallback_probe = 4 * 1024 * 1024  # ~8 MiB in bf16; only used if model-based not available
+
+            probe_elems_tp = model_based_probe or fallback_probe
+            probe_elems_dp = model_based_probe or fallback_probe   # DP gradient buckets also dominated by linear grads
+
+            try:
+                if tp_pg is not None:
+                    gbps_tp = measure_allreduce_gbps(probe_elems_tp, group=tp_pg)
+                    logger.info(f"[calib] TP all-reduce ~{gbps_tp:.1f} GB/s (probe elems={probe_elems_tp})")
+                if dp_pg is not None:
+                    gbps_dp = measure_allreduce_gbps(probe_elems_dp, group=dp_pg)
+                    logger.info(f"[calib] DP all-reduce ~{gbps_dp:.1f} GB/s (probe elems={probe_elems_dp})")
+            except Exception as e:
+                logger.warning(f"[calib] comm calibration skipped: {e}")
+            # --------------------------------------------------------------------
+
+            
+
+            # ---- PP P2P link calibration (general; any dtype, any PP degree) ----
+            from torchtitan.tools.calibration import measure_p2p_gbps
+            # import torch.distributed as dist
+
+            def _infer_activation_dtype(cfg) -> torch.dtype:
+                mp = getattr(cfg.training, "mixed_precision_param", None)
+                if isinstance(mp, str):
+                    mps = mp.lower()
+                    if mps in ("bf16", "bfloat16"): return torch.bfloat16
+                    if mps in ("fp16", "half", "float16"): return torch.float16
+                    if mps in ("fp32", "float32"): return torch.float32
+                # default: bf16 on CUDA, else fp32
+                return torch.bfloat16 if torch.cuda.is_available() else torch.float32
+
+            # infer hidden once (keep your existing logic if you already did this)
+            hidden = (
+                getattr(self.model_args, "hidden_size", None)
+                or getattr(self.model_args, "n_embed", None)
+                or getattr(self.model_args, "n_embd", None)
+                or getattr(self.model_args, "dim", None)
+            )
+
+            pp_mesh = self.parallel_dims.world_mesh["pp"] if self.parallel_dims.pp_enabled else None
+            if pp_mesh is not None and hidden is not None:
+                try:
+                    pp_deg = pp_mesh.size()  # <-- replaces self.parallel_dims.pp_degree
+                    act_dtype = _infer_activation_dtype(self.job_config)
+                    bytes_per_elem = torch.empty((), dtype=act_dtype).element_size()
+
+                    local_bsz = int(self.job_config.training.local_batch_size)
+                    seq_len   = int(self.job_config.training.seq_len)
+                    hidden    = int(hidden)
+
+                    # approximate activation payload at the PP boundary
+                    P_bytes = local_bsz * seq_len * hidden * bytes_per_elem
+                    numel   = max(1, P_bytes // bytes_per_elem)
+
+                    for s in range(pp_deg - 1):
+                        # Map 1-D DeviceMesh coordinate -> global rank.
+                        # DeviceMesh expects a tuple coordinate even in 1-D.
+                        try:
+                            src_global = pp_mesh.get_global_rank((s,))
+                            dst_global = pp_mesh.get_global_rank((s + 1,))
+                        except Exception:
+                            # Fallback for old torch: assume contiguous global ranks for a 1-D PP mesh
+                            pg_ranks = list(pp_mesh.get_group().ranks)  # PyTorch PG ranks
+                            src_global = pg_ranks[s]
+                            dst_global = pg_ranks[s+1]
+
+                        gbps = measure_p2p_gbps(
+                            int(numel),
+                            dtype=act_dtype,
+                            src=src_global,
+                            dst=dst_global,
+                            iters=20,
+                        )
+
+                        # measure_p2p_gbps returns a value only on participating ranks
+                        if gbps is not None and dist.get_rank() == src_global:
+                            Tcomm_ms = (P_bytes / (gbps * (1024 ** 3))) * 1e3
+                            logger.info(
+                                f"[calib] PP p2p {s}->{s+1}: ~{gbps:.1f} GB/s; "
+                                f"payload≈{P_bytes/1e6:.2f} MB; T_comm≈{Tcomm_ms:.2f} ms "
+                                f"(dtype={str(act_dtype).split('.')[-1]})"
+                            )
+                except Exception as e:
+                    logger.warning(f"[calib] PP p2p calibration skipped: {e}")
+            # ---------------------------------------------------------------------
+
+
+
         logger.info(
             f"Building {self.train_spec.name} {job_config.model.flavor} with {model_args}"
         )
@@ -159,6 +306,132 @@ class Trainer(torch.distributed.checkpoint.stateful.Stateful):
             utils.set_default_dtype(TORCH_DTYPE_MAP[job_config.training.dtype]),
         ):
             model = self.train_spec.model_cls(model_args)
+
+        # --- per-layer FLOPs dump (fvcore) ---
+
+        #import os
+        from torchtitan.tools.per_layer_flops import compute_and_save_per_layer_totals
+
+        if getattr(job_config.debug, "enable_flop_dump", True):
+            # 1) build a short-lived REAL model (not meta)
+            device_str = f"{utils.device_type}:{int(os.environ['LOCAL_RANK'])}"  # e.g., "cuda:0"
+            device = torch.device(device_str)
+
+            with torch.device(utils.device_type):
+                tmp = self.train_spec.model_cls(model_args)
+                tmp.to_empty(device=utils.device_type)
+                with torch.no_grad():
+                    tmp.init_weights(buffer_device=None)
+                tmp.eval().to(device)
+
+            # 2) make dummy inputs that match your forward
+            B = int(job_config.training.local_batch_size)
+            S = int(job_config.training.seq_len)
+            vocab = int(getattr(model_args, "vocab_size", 32000))
+            input_ids = torch.randint(0, vocab, (B, S), device=device, dtype=torch.long)
+            attention_mask = torch.ones(B, S, device=device, dtype=torch.bool)
+
+            # 3) dump clean per-layer totals (auto-detects prefix if you pass layer_prefix=None)
+            out_path = os.path.join(job_config.job.dump_folder, "per_layer_flops.json")
+            compute_and_save_per_layer_totals(
+                model=tmp,
+                inputs=(input_ids, attention_mask),
+                kwargs=None,
+                out_path=out_path,
+                layer_prefix="layers",   # or None to auto-detect; or "transformer.h"/"blocks"
+                alpha=3.0,               # optional: scale forward FLOPs to ~training FLOPs
+            )
+
+            # 4) cleanup
+            del tmp
+            torch.cuda.empty_cache()
+
+        # --- end one-shot FLOPs dump ---
+
+
+         # ---- compute calibration (real block + real freqs_cis) ----
+        if job_config.debug.enable_calibration:
+            from torchtitan.tools.calibration import measure_block_tflops, precompute_freqs_cis_llama
+            import torch.nn as nn, inspect
+
+            local_bsz = job_config.training.local_batch_size
+            seq_len   = job_config.training.seq_len
+            hidden    = (
+                getattr(model_args, "hidden_size", None)
+                or getattr(model_args, "n_embed", None)
+                or getattr(model_args, "n_embd", None)
+                or getattr(model_args, "dim", None)
+            )
+            n_heads   = getattr(model_args, "n_heads", None)
+            rope_theta = getattr(model_args, "rope_theta", 10000.0)
+
+            def _infer_block_cls(meta_model: nn.Module):
+                if hasattr(meta_model, "layers"):
+                    L = getattr(meta_model, "layers")
+                    if isinstance(L, nn.ModuleList) and len(L) > 0:
+                        return type(L[0])
+                    if isinstance(L, nn.ModuleDict) and len(L) > 0:
+                        return type(next(iter(L.values())))
+                if hasattr(meta_model, "blocks"):
+                    B = getattr(meta_model, "blocks")
+                    if isinstance(B, (nn.ModuleList, list)) and len(B) > 0:
+                        return type(B[0])
+                    if isinstance(B, nn.ModuleDict) and len(B) > 0:
+                        return type(next(iter(B.values())))
+                for m in meta_model.modules():
+                    if m is meta_model: continue
+                    if hasattr(m, "attention") and hasattr(m, "feed_forward"):
+                        return type(m)
+                return None
+
+            def _build_block(BlockCls, model_args):
+                sig = inspect.signature(BlockCls.__init__)
+                params = [p for p in sig.parameters.values() if p.name != "self"]
+                names  = [p.name for p in params]
+                kwargs = {}
+                if "model_args" in names: kwargs["model_args"] = model_args
+                elif "args" in names:     kwargs["args"] = model_args
+                for lname in ("layer_id","layer_idx","layer_index","idx","layer"):
+                    if lname in names and lname not in kwargs:
+                        kwargs[lname] = 0; break
+                if kwargs: return BlockCls(**kwargs)
+                try: return BlockCls(model_args)
+                except Exception:
+                    try: return BlockCls(0, model_args)
+                    except Exception: return BlockCls(model_args, 0)
+
+            try:
+                BlockCls = _infer_block_cls(model)
+                if BlockCls is None or hidden is None or n_heads is None:
+                    raise RuntimeError("missing block class or hidden/n_heads from model args")
+
+                head_dim = hidden // n_heads
+                with torch.device(utils.device_type):
+                    block = _build_block(BlockCls, model_args).to(self.device).to(dtype=torch.bfloat16)
+                    freqs_cis = precompute_freqs_cis_llama(
+                        head_dim=head_dim,
+                        seqlen=seq_len,
+                        theta=float(rope_theta),
+                        device=self.device,
+                        dtype=torch.bfloat16,
+                    )
+                    tflops = measure_block_tflops(
+                        block, local_bsz, seq_len, hidden,
+                        forward_kwargs={"freqs_cis": freqs_cis},
+                        pre_sleep_cycles=calib_sleep_cycles,
+                    )
+                    #store for later use in PP splitting
+                    self._calib_tflops = float(tflops)
+
+                    logger.info(
+                        f"[calib] rank{torch.distributed.get_rank()} ~{tflops:.1f} TFLOPs/s on real block "
+                        f"(bsz={local_bsz}, seq={seq_len}, h={hidden}, heads={n_heads})"
+                    )
+                    del block, freqs_cis
+            except Exception as e:
+                logger.warning(f"[calib] compute calibration skipped: {e}")
+            # ----------------------------------------
+
 
         # Build the collection of model converters. No-op if `model.converters` empty
         model_converters = build_model_converters(job_config, parallel_dims)
@@ -223,6 +496,110 @@ class Trainer(torch.distributed.checkpoint.stateful.Stateful):
             self.loss_fn, self.gradient_accumulation_steps
         )
 
+
+        # ==== BEGIN: TFLOPs-only pipeline split (no comm) ====
+        if job_config.debug.enable_hatero_split:
+            def _tflops_only_split(L: int, speeds: list[float], overhead_blocks=None, must_have_one=True):
+                n = len(speeds)
+                s = [float(x) for x in speeds]
+                o = [0.0]*n if overhead_blocks is None else [float(x) for x in overhead_blocks]
+                S = sum(s)
+                T = (L + sum(o)) / S
+                frac = [T*si - oi for si, oi in zip(s, o)]
+                b = [max(0, int(x)) for x in frac]
+                if must_have_one:
+                    for i in range(n):
+                        if b[i] == 0: b[i] = 1
+                diff = L - sum(b)
+                if diff > 0:
+                    order = sorted(range(n), key=lambda i: (frac[i] - int(frac[i])), reverse=True)
+                    for i in order:
+                        if diff == 0: break
+                        b[i] += 1; diff -= 1
+                elif diff < 0:
+                    order = sorted(range(n), key=lambda i: (frac[i] - int(frac[i])))
+                    for i in order:
+                        if diff == 0: break
+                        take = min(-diff, b[i] - (1 if must_have_one else 0))
+                        if take > 0: b[i] -= take; diff += take
+                assert sum(b) == L and all(x >= (1 if must_have_one else 0) for x in b)
+                return b
+
+            def _fqns_from_counts(counts: list[int], num_layers: int):
+                """Return list[list[str]] of module FQNs per stage, contiguous blocks."""
+                starts = [0]
+                for c in counts[:-1]:
+                    starts.append(starts[-1] + c)
+                out = []
+                for i, (st, c) in enumerate(zip(starts, counts)):
+                    keep = {f"layers.{k}" for k in range(st, st+c)}
+                    if i == 0: keep.add("tok_embeddings")
+                    if i == len(counts) - 1: keep.update({"norm", "output"})
+                    out.append(sorted(keep))  # list[str], deterministic
+                return out
+
+            if self.parallel_dims.pp_enabled:
+                pp_mesh = self.parallel_dims.world_mesh["pp"]
+                pp_deg  = pp_mesh.size()
+
+                # If there's only 1 stage, there's nothing to split—bail out early.
+                if pp_deg <= 1:
+                    logger.info("[split] PP degree is 1; skipping hetero split")
+
+                else:
+                    pp_pg   = pp_mesh.get_group()
+                    my_idx  = pp_mesh.get_local_rank()
+
+                    # (1) read speed saved during calibration
+                    my_speed = float(getattr(self, "_calib_tflops", 0.0))
+
+                    # (2) gather (pp_local_idx, speed) within PP group
+                    gathered = [None] * pp_deg
+                    dist.all_gather_object(gathered, (int(my_idx), float(my_speed)), group=pp_pg)
+
+                    speeds = [0.0] * pp_deg
+                    for idx, spd in gathered:
+                        speeds[int(idx)] = float(spd)
+
+                    # (3) fallback only if something truly missing
+                    if any(x <= 0 for x in speeds):
+                        logger.warning(f"[split] missing/zero TFLOPs in PP gather; falling back to equal speeds. gathered={gathered}")
+                        speeds = [1.0] * pp_deg
+
+                    # (4) compute counts and stage FQNs
+                    L = getattr(self.model_args, "n_layers", None)
+                    if L is None:
+                        logger.warning("[split] n_layers missing; skipping hetero split")
+                    else:
+                        # Simple intercept bias: stage-0 (embeddings) is light; stage-1 (LM head/loss) heavier.
+                        # Units are "equivalent layers" (kept tiny to avoid big shifts).
+                        in_penalty_blocks  = 0.00
+                        out_penalty_blocks = 0.00
+                        n = len(speeds)
+                        overhead_blocks = [0.0] * n
+                        if n >= 2:
+                            overhead_blocks[0]  = in_penalty_blocks
+                            overhead_blocks[-1] = out_penalty_blocks
+
+
+                        #counts = _tflops_only_split(L, speeds, overhead_blocks=overhead_blocks, must_have_one=True) #overhead_blocks=none
+                        counts = _tflops_only_split(
+                                    L, speeds, overhead_blocks=overhead_blocks, must_have_one=True
+                                    )  # run twice to stabilize
+                        module_fqns = _fqns_from_counts(counts, L)
+                        self.job_config.parallelism.module_fqns_per_model_part = module_fqns
+                        logger.info(f"[split] TFLOPs-only split counts={counts}, speeds={speeds}, overhead_blocks={overhead_blocks}")
+
+                    # (5) set for pipeline.py to consume
+                    # self.job_config.parallelism.module_fqns_per_model_part = module_fqns
+                    # logger.info(f"[split] TFLOPs-only split counts={counts}, speeds={speeds}")
+            # ==== END: TFLOPs-only pipeline split ====
+
+
+
+
+
+
         # apply parallelisms and initialization
         if parallel_dims.pp_enabled:
             if not self.train_spec.pipelining_fn:
@@ -250,11 +627,28 @@ class Trainer(torch.distributed.checkpoint.stateful.Stateful):
             # model_parts is used instead
             del model
 
+           
             for m in self.model_parts:
                 m.to_empty(device=init_device)
                 with torch.no_grad():
                     m.init_weights(buffer_device=buffer_device)
                 m.train()
+
+            # --- OPTIONAL: simulate a slow GPU on selected PP ranks for testing ---
+            if delay_ms > 0 and parallel_dims.pp_enabled:
+                pp_mesh = parallel_dims.world_mesh["pp"]
+                my_pp_rank = pp_mesh.get_local_rank()
+                if (not targets) or (my_pp_rank in targets):
+                    cycles = int(delay_ms * 1_000_000)
+                    def _sleep_hook(_mod, _inputs):
+                        torch.cuda._sleep(cycles)
+                    # hook all local stage-chunks (works for virtual-stage schedules too)
+                    for mp in self.model_parts:
+                        mp.register_forward_pre_hook(_sleep_hook)
+                    logger.warning(f"[debug] Injecting ~{delay_ms:.3f} ms CUDA delay per forward on PP rank {my_pp_rank}")
+
+            # --- END slow GPU simulation ---
+
 
             # confirm that user will be able to view loss metrics on the console
             ensure_pp_loss_visible(parallel_dims, job_config, color)
@@ -269,8 +663,44 @@ class Trainer(torch.distributed.checkpoint.stateful.Stateful):
 
             self.model_parts = [model]
 
+
         self.ft_manager.maybe_set_all_reduce_hook(self.model_parts)
 
+        # --- param counts per rank (local/sharded) ---
+        # import torch.distributed as dist
+
+        rank = dist.get_rank() if dist.is_initialized() else 0
+        def _count_params(m, trainable_only=False):
+            if trainable_only:
+                return sum(p.numel() for p in m.parameters() if p.requires_grad)
+            return sum(p.numel() for p in m.parameters())
+
+        total_local = 0
+        total_local_trainable = 0
+        for i, m in enumerate(self.model_parts):
+            n = _count_params(m, trainable_only=False)
+            nt = _count_params(m, trainable_only=True)
+            total_local += n
+            total_local_trainable += nt
+            logger.info(f"[rank {rank}] model_parts[{i}] params: {n:,} (trainable: {nt:,})")
+
+        logger.info(
+            f"[rank {rank}] TOTAL local params: {total_local:,} "
+            f"(trainable: {total_local_trainable:,})"
+        )
+        # ---------------------------------------------
+
+
+
+        
+        # print each rank's local model
+        if job_config.debug.enable_model_print:
+            rank = dist.get_rank() if dist.is_initialized() else 0
+            for i, m in enumerate(self.model_parts):
+                # This prints the full nested module tree (tok_embeddings, layers, blocks, Linear, RMSNorm, CheckpointWrapper, etc.)
+                logger.info(f"\n[rank {rank}] model_parts[{i}] = {m.__class__.__name__}\n{m}")
+
+        
         # initialize device memory monitor and get peak flops for MFU calculation
         device_memory_monitor = self.metrics_processor.device_memory_monitor
         gpu_peak_flops = utils.get_peak_flops(device_memory_monitor.device_name)
@@ -615,6 +1045,7 @@ class Trainer(torch.distributed.checkpoint.stateful.Stateful):
                     torch_profiler.step()
                 if memory_profiler:
                     memory_profiler.step()
+
 
                 # reduce timeout after first train step for faster signal
                 # (assuming lazy init and compilation are finished)

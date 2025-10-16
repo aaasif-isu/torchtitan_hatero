@@ -48,7 +48,7 @@ data_parallel_shard_degree = -1
 fsdp_reshard_after_forward = "default" # default / never / always
 tensor_parallel_degree = 1
 enable_async_tensor_parallel = false
-pipeline_parallel_degree = 1
+pipeline_parallel_degree = 2
 context_parallel_degree = 1
 
 [checkpoint]
@@ -73,7 +73,17 @@ precompute_float8_dynamic_scale_for_fsdp = false
 filter_fqns = ["output"]
 
 [validation]
-enable = false
+enable = true
 dataset = "c4_validation"
 freq = 5
 steps = 10
+
+[debug]
+enable_hardware_summary = false
+enable_model_print = false
+enable_calibration = true # TP/DP/PP comms
+enable_block_calibration = false # local block TFLOPs/s
+enable_hatero_split = true
+cuda_delay_pp_ranks = [0]
+cuda_delay_ms = 10.0
+enable_flop_dump = false

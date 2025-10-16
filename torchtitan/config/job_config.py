@@ -9,6 +9,19 @@ from typing import Any, Literal
 
 
 @dataclass
+class DebugConfig:
+    enable_hardware_summary: bool = False
+    enable_model_print: bool = False
+    enable_calibration: bool = False
+    enable_block_calibration: bool = False
+    enable_hatero_split: bool = False
+    cuda_delay_ms: float = 0.0
+    cuda_delay_pp_ranks: list[int] = field(default_factory=list)
+    enable_flop_dump: bool = False
+    
+
+
+@dataclass
 class Job:
     config_file: str | None = None
     """Job config file"""
@@ -819,6 +832,8 @@ class JobConfig:
     fault_tolerance: FaultTolerance = field(default_factory=FaultTolerance)
     experimental: Experimental = field(default_factory=Experimental)
     validation: Validation = field(default_factory=Validation)
+
+    debug: DebugConfig = field(default_factory=DebugConfig)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

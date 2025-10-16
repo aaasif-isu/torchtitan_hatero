@@ -1,0 +1,92 @@
+W1015 22:20:25.265000 4012575 torch/distributed/run.py:814] 
+W1015 22:20:25.265000 4012575 torch/distributed/run.py:814] *****************************************
+W1015 22:20:25.265000 4012575 torch/distributed/run.py:814] Setting OMP_NUM_THREADS environment variable for each process to be 1 in default, to avoid your system being overloaded, please further tune the variable for optimal performance in your application as needed. 
+W1015 22:20:25.265000 4012575 torch/distributed/run.py:814] *****************************************
+[titan] [RANK 1] 2025-10-15 22:20:34,832 - root - INFO - Starting job: Llama 3 debug training
+[titan] [RANK 0] 2025-10-15 22:20:34,833 - root - INFO - Starting job: Llama 3 debug training
+[titan] [RANK 0] 2025-10-15 22:20:35,310 - root - WARNING - ENV[TORCH_NCCL_ASYNC_ERROR_HANDLING] = 1 will be overridden to 3 based on job config
+[titan] [RANK 1] 2025-10-15 22:20:35,349 - root - WARNING - ENV[TORCH_NCCL_ASYNC_ERROR_HANDLING] = 1 will be overridden to 3 based on job config
+[titan] [RANK 0] 2025-10-15 22:20:35,350 - root - INFO - Building 1-D device mesh with ['pp'], [2]
+[titan] [RANK 0] 2025-10-15 22:20:35,352 - root - INFO - [GC] Initial GC collection took 0.00 seconds
+[titan] [RANK 1] 2025-10-15 22:20:35,419 - root - INFO - Building 1-D device mesh with ['pp'], [2]
+[titan] [RANK 1] 2025-10-15 22:20:35,422 - root - INFO - [GC] Initial GC collection took 0.00 seconds
+[titan] [RANK 0] 2025-10-15 22:20:36,777 - root - INFO - Loading tokenizer from tokenizer.json
+[titan] [RANK 1] 2025-10-15 22:20:36,778 - root - INFO - Loading tokenizer from tokenizer.json
+[titan] [RANK 0] 2025-10-15 22:20:36,781 - root - INFO - Preparing c4_test dataset from tests/assets/c4_test
+[titan] [RANK 1] 2025-10-15 22:20:36,781 - root - INFO - Preparing c4_test dataset from tests/assets/c4_test
+[titan] [RANK 1] 2025-10-15 22:20:36,846 - root - WARNING - [calib] PP p2p calibration skipped: 'torch._C._distributed_c10d.ProcessGroup' object has no attribute 'ranks'
+[titan] [RANK 1] 2025-10-15 22:20:36,846 - root - INFO - Building llama3 debugmodel with TransformerModelArgs(_enforced='This field is used to enforce all fields have defaults.', dim=256, n_layers=32, n_heads=16, n_kv_heads=None, vocab_size=2048, multiple_of=256, ffn_dim_multiplier=None, norm_eps=1e-05, rope_theta=500000, max_seq_len=2048, depth_init=True, use_flex_attn=False, attn_mask_type='causal', eos_id=0)
+[titan] [RANK 0] 2025-10-15 22:20:36,900 - root - WARNING - [calib] PP p2p calibration skipped: 'torch._C._distributed_c10d.ProcessGroup' object has no attribute 'ranks'
+[titan] [RANK 0] 2025-10-15 22:20:36,900 - root - INFO - Building llama3 debugmodel with TransformerModelArgs(_enforced='This field is used to enforce all fields have defaults.', dim=256, n_layers=32, n_heads=16, n_kv_heads=None, vocab_size=2048, multiple_of=256, ffn_dim_multiplier=None, norm_eps=1e-05, rope_theta=500000, max_seq_len=2048, depth_init=True, use_flex_attn=False, attn_mask_type='causal', eos_id=0)
+[titan] [RANK 1] 2025-10-15 22:20:37,853 - root - INFO - [calib] rank1 ~8.0 TFLOPs/s on real block (bsz=8, seq=2048, h=256, heads=16)
+[titan] [RANK 1] 2025-10-15 22:20:37,855 - root - INFO - CUDA capacity: NVIDIA A100-SXM4-40GB with 39.38GiB memory
+[titan] [RANK 1] 2025-10-15 22:20:38,001 - root - INFO - [34mModel llama3 debugmodel [31msize: 28,328,192 total parameters[39m
+[titan] [RANK 0] 2025-10-15 22:20:38,742 - root - INFO - [calib] rank0 ~4.2 TFLOPs/s on real block (bsz=8, seq=2048, h=256, heads=16)
+[titan] [RANK 0] 2025-10-15 22:20:38,744 - root - INFO - CUDA capacity: NVIDIA A100-SXM4-40GB with 39.38GiB memory
+[titan] [RANK 0] 2025-10-15 22:20:38,890 - root - INFO - [34mModel llama3 debugmodel [31msize: 28,328,192 total parameters[39m
+[titan] [RANK 1] 2025-10-15 22:20:38,911 - root - INFO - [split] TFLOPs-only split counts=[11, 21], speeds=[4.2246368837907475, 7.989987548013371], overhead_blocks=[0.0, 0.0]
+[titan] [RANK 0] 2025-10-15 22:20:38,921 - root - INFO - [split] TFLOPs-only split counts=[11, 21], speeds=[4.2246368837907475, 7.989987548013371], overhead_blocks=[0.0, 0.0]
+[titan] [RANK 1] 2025-10-15 22:20:38,947 - root - INFO - Stage 1: Modules to keep: {'output', 'layers.16', 'layers.27', 'layers.18', 'layers.12', 'layers.20', 'layers.23', 'layers.29', 'norm', 'layers.24', 'layers.19', 'layers.17', 'layers.13', 'layers.30', 'layers.28', 'layers.25', 'layers.26', 'layers.31', 'layers.14', 'layers.11', 'layers.15', 'layers.22', 'layers.21'}
+[titan] [RANK 1] 2025-10-15 22:20:38,961 - root - INFO - PP rank 1 is building stage_idx 1 with modules ['layers.11', 'layers.12', 'layers.13', 'layers.14', 'layers.15', 'layers.16', 'layers.17', 'layers.18', 'layers.19', 'layers.20', 'layers.21', 'layers.22', 'layers.23', 'layers.24', 'layers.25', 'layers.26', 'layers.27', 'layers.28', 'layers.29', 'layers.30', 'layers.31', 'norm', 'output']
+[titan] [RANK 1] 2025-10-15 22:20:38,961 - root - INFO - Applied selective activation checkpointing to the model
+[titan] [RANK 1] 2025-10-15 22:20:38,961 - root - INFO - Using pipeline schedule 1F1B with 8 microbatches and 2 stages.
+[titan] [RANK 0] 2025-10-15 22:20:38,972 - root - INFO - Stage 0: Modules to keep: {'layers.10', 'layers.2', 'layers.5', 'tok_embeddings', 'layers.9', 'layers.7', 'layers.6', 'layers.3', 'layers.0', 'layers.4', 'layers.8', 'layers.1'}
+[titan] [RANK 0] 2025-10-15 22:20:38,972 - root - INFO - PP rank 0 is building stage_idx 0 with modules ['layers.0', 'layers.1', 'layers.10', 'layers.2', 'layers.3', 'layers.4', 'layers.5', 'layers.6', 'layers.7', 'layers.8', 'layers.9', 'tok_embeddings']
+[titan] [RANK 0] 2025-10-15 22:20:38,972 - root - INFO - Applied selective activation checkpointing to the model
+[titan] [RANK 0] 2025-10-15 22:20:38,972 - root - INFO - Using pipeline schedule 1F1B with 8 microbatches and 2 stages.
+[titan] [RANK 0] 2025-10-15 22:20:39,020 - root - WARNING - [debug] Injecting ~10.000 ms CUDA delay per forward on PP rank 0
+[titan] [RANK 0] 2025-10-15 22:20:39,021 - root - WARNING - [31mPipeline Parallel loss is not visible. Please add [33mrank 1[31m to LOG_RANK environment variable in run_train.sh.[39m
+[titan] [RANK 0] 2025-10-15 22:20:39,021 - root - INFO - [rank 0] model_parts[0] params: 9,901,568 (trainable: 9,901,568)
+[titan] [RANK 0] 2025-10-15 22:20:39,021 - root - INFO - [rank 0] TOTAL local params: 9,901,568 (trainable: 9,901,568)
+[titan] [RANK 1] 2025-10-15 22:20:39,027 - root - WARNING - [31mPipeline Parallel loss is not visible. Please add [33mrank 1[31m to LOG_RANK environment variable in run_train.sh.[39m
+[titan] [RANK 1] 2025-10-15 22:20:39,028 - root - INFO - [rank 1] model_parts[0] params: 18,426,624 (trainable: 18,426,624)
+[titan] [RANK 1] 2025-10-15 22:20:39,028 - root - INFO - [rank 1] TOTAL local params: 18,426,624 (trainable: 18,426,624)
+[titan] [RANK 0] 2025-10-15 22:20:39,156 - root - INFO - Peak FLOPS used for computing MFU: 3.120e+14
+[titan] [RANK 0] 2025-10-15 22:20:39,156 - root - INFO - CUDA memory usage for model: 0.07GiB(0.18%)
+[titan] [RANK 0] 2025-10-15 22:20:39,160 - root - WARNING - model.safetensors.index.json not found at hf_assets_path: ./tests/assets/tokenizer/model.safetensors.index.json.                     Defaulting to saving a single safetensors file if checkpoint is saved in HF format
+[titan] [RANK 0] 2025-10-15 22:20:39,160 - root - WARNING - Mixed precision training with TP or PP is only supported when FSDP/HSDP/CP is enabled.
+[titan] [RANK 0] 2025-10-15 22:20:39,160 - root - INFO - Mixed precision training is disabled
+[titan] [RANK 0] 2025-10-15 22:20:39,160 - root - INFO - Preparing c4_validation dataset from allenai/c4
+[titan] [RANK 1] 2025-10-15 22:20:39,176 - root - INFO - Peak FLOPS used for computing MFU: 3.120e+14
+[titan] [RANK 1] 2025-10-15 22:20:39,176 - root - INFO - CUDA memory usage for model: 0.10GiB(0.26%)
+[titan] [RANK 1] 2025-10-15 22:20:39,177 - root - WARNING - model.safetensors.index.json not found at hf_assets_path: ./tests/assets/tokenizer/model.safetensors.index.json.                     Defaulting to saving a single safetensors file if checkpoint is saved in HF format
+[titan] [RANK 1] 2025-10-15 22:20:39,177 - root - WARNING - Mixed precision training with TP or PP is only supported when FSDP/HSDP/CP is enabled.
+[titan] [RANK 1] 2025-10-15 22:20:39,177 - root - INFO - Mixed precision training is disabled
+[titan] [RANK 1] 2025-10-15 22:20:39,177 - root - INFO - Preparing c4_validation dataset from allenai/c4
+[titan] [RANK 0] 2025-10-15 22:20:44,216 - root - INFO - Trainer is initialized with local batch size 8, global batch size 8, gradient accumulation steps 1, sequence length 2048, total steps 10 (warmup 2)
+[titan] [RANK 0] 2025-10-15 22:20:44,216 - root - INFO - Training starts at step 1
+[titan] [RANK 1] 2025-10-15 22:20:44,310 - root - INFO - Trainer is initialized with local batch size 8, global batch size 8, gradient accumulation steps 1, sequence length 2048, total steps 10 (warmup 2)
+[titan] [RANK 1] 2025-10-15 22:20:44,310 - root - INFO - Training starts at step 1
+[titan] [RANK 0] 2025-10-15 22:20:46,314 - root - INFO - [31mstep:  1  [32mloss: -1.0000  [38;2;180;60;0mgrad_norm:  2.1173  [38;2;54;234;195mmemory:  0.71GiB(1.79%)  [34mtps: 1,103  [36mtflops: 0.41  [35mmfu: 0.13%[39m
+[titan] [RANK 1] 2025-10-15 22:20:46,325 - root - INFO - [31mstep:  1  [32mloss:  8.0080  [38;2;180;60;0mgrad_norm:  2.1173  [38;2;54;234;195mmemory:  1.09GiB(2.76%)  [34mtps: 984  [36mtflops: 0.36  [35mmfu: 0.12%[39m
+[titan] [RANK 0] 2025-10-15 22:20:49,393 - root - INFO - [33mvalidate step:  1  [32mloss: -1.0000  [38;2;54;234;195mmemory:  0.71GiB(1.79%)  [34mtps: 26,713[39m
+[titan] [RANK 0] 2025-10-15 22:20:49,393 - root - INFO - Synchronizing and adjusting timeout for all ProcessGroups to 0:01:40
+[titan] [RANK 1] 2025-10-15 22:20:49,617 - root - INFO - [33mvalidate step:  1  [32mloss:  7.0468  [38;2;54;234;195mmemory:  1.09GiB(2.76%)  [34mtps: 24,890[39m
+[titan] [RANK 1] 2025-10-15 22:20:49,641 - root - INFO - Synchronizing and adjusting timeout for all ProcessGroups to 0:01:40
+[titan] [RANK 0] 2025-10-15 22:20:50,412 - root - INFO - [31mstep:  2  [32mloss: -1.0000  [38;2;180;60;0mgrad_norm:  2.5507  [38;2;54;234;195mmemory:  0.71GiB(1.79%)  [34mtps: 8,043  [36mtflops: 2.96  [35mmfu: 0.95%[39m
+[titan] [RANK 1] 2025-10-15 22:20:50,418 - root - INFO - [31mstep:  2  [32mloss:  7.0239  [38;2;180;60;0mgrad_norm:  2.5507  [38;2;54;234;195mmemory:  1.09GiB(2.76%)  [34mtps: 10,226  [36mtflops: 3.76  [35mmfu: 1.21%[39m
+[titan] [RANK 0] 2025-10-15 22:20:51,189 - root - INFO - [31mstep:  3  [32mloss: -1.0000  [38;2;180;60;0mgrad_norm:  3.1641  [38;2;54;234;195mmemory:  0.71GiB(1.79%)  [34mtps: 10,536  [36mtflops: 3.88  [35mmfu: 1.24%[39m
+[titan] [RANK 1] 2025-10-15 22:20:51,190 - root - INFO - [31mstep:  3  [32mloss:  5.2546  [38;2;180;60;0mgrad_norm:  3.1641  [38;2;54;234;195mmemory:  1.09GiB(2.76%)  [34mtps: 10,616  [36mtflops: 3.91  [35mmfu: 1.25%[39m
+[titan] [RANK 0] 2025-10-15 22:20:51,965 - root - INFO - [31mstep:  4  [32mloss: -1.0000  [38;2;180;60;0mgrad_norm:  2.3910  [38;2;54;234;195mmemory:  0.71GiB(1.79%)  [34mtps: 10,562  [36mtflops: 3.89  [35mmfu: 1.25%[39m
+[titan] [RANK 1] 2025-10-15 22:20:51,966 - root - INFO - [31mstep:  4  [32mloss:  4.7506  [38;2;180;60;0mgrad_norm:  2.3910  [38;2;54;234;195mmemory:  1.09GiB(2.76%)  [34mtps: 10,562  [36mtflops: 3.89  [35mmfu: 1.25%[39m
+[titan] [RANK 0] 2025-10-15 22:20:52,751 - root - INFO - [31mstep:  5  [32mloss: -1.0000  [38;2;180;60;0mgrad_norm:  2.1729  [38;2;54;234;195mmemory:  0.71GiB(1.79%)  [34mtps: 10,422  [36mtflops: 3.84  [35mmfu: 1.23%[39m
+[titan] [RANK 1] 2025-10-15 22:20:52,752 - root - INFO - [31mstep:  5  [32mloss:  4.3026  [38;2;180;60;0mgrad_norm:  2.1729  [38;2;54;234;195mmemory:  1.09GiB(2.76%)  [34mtps: 10,427  [36mtflops: 3.84  [35mmfu: 1.23%[39m
+[titan] [RANK 0] 2025-10-15 22:20:54,978 - root - INFO - [33mvalidate step:  5  [32mloss: -1.0000  [38;2;54;234;195mmemory:  0.71GiB(1.79%)  [34mtps: 36,798[39m
+[titan] [RANK 1] 2025-10-15 22:20:55,219 - root - INFO - [33mvalidate step:  5  [32mloss:  4.1652  [38;2;54;234;195mmemory:  1.09GiB(2.76%)  [34mtps: 33,207[39m
+[titan] [RANK 0] 2025-10-15 22:20:56,003 - root - INFO - [31mstep:  6  [32mloss: -1.0000  [38;2;180;60;0mgrad_norm:  1.7700  [38;2;54;234;195mmemory:  0.71GiB(1.79%)  [34mtps: 7,995  [36mtflops: 2.94  [35mmfu: 0.94%[39m
+[titan] [RANK 1] 2025-10-15 22:20:56,013 - root - INFO - [31mstep:  6  [32mloss:  4.1223  [38;2;180;60;0mgrad_norm:  1.7700  [38;2;54;234;195mmemory:  1.09GiB(2.76%)  [34mtps: 10,363  [36mtflops: 3.82  [35mmfu: 1.22%[39m
+[titan] [RANK 0] 2025-10-15 22:20:56,785 - root - INFO - [31mstep:  7  [32mloss: -1.0000  [38;2;180;60;0mgrad_norm:  1.7289  [38;2;54;234;195mmemory:  0.71GiB(1.79%)  [34mtps: 10,475  [36mtflops: 3.86  [35mmfu: 1.24%[39m
+[titan] [RANK 1] 2025-10-15 22:20:56,794 - root - INFO - [31mstep:  7  [32mloss:  3.9384  [38;2;180;60;0mgrad_norm:  1.7289  [38;2;54;234;195mmemory:  1.09GiB(2.76%)  [34mtps: 10,490  [36mtflops: 3.86  [35mmfu: 1.24%[39m
+[titan] [RANK 0] 2025-10-15 22:20:57,577 - root - INFO - [31mstep:  8  [32mloss: -1.0000  [38;2;180;60;0mgrad_norm:  1.5696  [38;2;54;234;195mmemory:  0.71GiB(1.79%)  [34mtps: 10,351  [36mtflops: 3.81  [35mmfu: 1.22%[39m
+[titan] [RANK 1] 2025-10-15 22:20:57,582 - root - INFO - [31mstep:  8  [32mloss:  3.8182  [38;2;180;60;0mgrad_norm:  1.5696  [38;2;54;234;195mmemory:  1.09GiB(2.76%)  [34mtps: 10,401  [36mtflops: 3.83  [35mmfu: 1.23%[39m
+[titan] [RANK 0] 2025-10-15 22:20:58,371 - root - INFO - [31mstep:  9  [32mloss: -1.0000  [38;2;180;60;0mgrad_norm:  1.2913  [38;2;54;234;195mmemory:  0.71GiB(1.79%)  [34mtps: 10,320  [36mtflops: 3.80  [35mmfu: 1.22%[39m
+[titan] [RANK 1] 2025-10-15 22:20:58,372 - root - INFO - [31mstep:  9  [32mloss:  4.2797  [38;2;180;60;0mgrad_norm:  1.2913  [38;2;54;234;195mmemory:  1.09GiB(2.76%)  [34mtps: 10,375  [36mtflops: 3.82  [35mmfu: 1.22%[39m
+[titan] [RANK 0] 2025-10-15 22:20:59,157 - root - INFO - [31mstep: 10  [32mloss: -1.0000  [38;2;180;60;0mgrad_norm:  1.6544  [38;2;54;234;195mmemory:  0.71GiB(1.79%)  [34mtps: 10,427  [36mtflops: 3.84  [35mmfu: 1.23%[39m
+[titan] [RANK 1] 2025-10-15 22:20:59,160 - root - INFO - [31mstep: 10  [32mloss:  3.7228  [38;2;180;60;0mgrad_norm:  1.6544  [38;2;54;234;195mmemory:  1.09GiB(2.76%)  [34mtps: 10,404  [36mtflops: 3.83  [35mmfu: 1.23%[39m
+[titan] [RANK 0] 2025-10-15 22:21:01,412 - root - INFO - [33mvalidate step: 10  [32mloss: -1.0000  [38;2;54;234;195mmemory:  0.71GiB(1.79%)  [34mtps: 36,331[39m
+[titan] [RANK 0] 2025-10-15 22:21:01,413 - root - INFO - Sleeping 2 seconds for other ranks to complete
+[titan] [RANK 1] 2025-10-15 22:21:01,577 - root - INFO - [33mvalidate step: 10  [32mloss:  3.7624  [38;2;54;234;195mmemory:  1.09GiB(2.76%)  [34mtps: 33,895[39m
+[titan] [RANK 1] 2025-10-15 22:21:01,578 - root - INFO - Training completed
+[titan] [RANK 0] 2025-10-15 22:21:03,413 - root - INFO - Training completed
+[titan] [RANK 1] 2025-10-15 22:21:03,422 - root - INFO - Process group destroyed
+[titan] [RANK 0] 2025-10-15 22:21:03,844 - root - INFO - Process group destroyed

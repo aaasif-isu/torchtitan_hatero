@@ -1,0 +1,76 @@
+--- Training and Validation Statistics (Mean, Median, StDev) ---
+------------------------------------------------------------
+
+==================================================
+| TRAINING STATISTICS |
+==================================================
+
+##################################################
+# STATISTICS FOR RANK 0 (INTERMEDIATE STAGE)
+##################################################
+--- Rank 0 - Pipeline Throughput Stats (Loss = -1.0) ---
+Total Steps Counted: 10
+  Mean   Loss      : -1.0000
+  Median Loss      : -1.0000
+  Stdev  Loss      : 0.0000
+  Mean   Grad Norm : 2.0410
+  Median Grad Norm : 1.9437
+  Stdev  Grad Norm : 0.5549
+  Mean   Tps       : 9,023
+  Median Tps       : 10,386
+  Stdev  Tps       : 2,961
+  Mean   Tflops    : 3.3230
+  Median Tflops    : 3.8250
+  Stdev  Tflops    : 1.0895
+  Mean   Mfu       : 1.0650%
+  Median Mfu       : 1.2250%
+  Stdev  Mfu       : 0.3498%
+
+##################################################
+# STATISTICS FOR RANK 1 (LOSS/FINAL STAGE)
+##################################################
+--- Rank 1 - Actual Training Metrics (Loss > -1.0) ---
+Total Steps Counted: 10
+  Mean   Loss      : 4.9221
+  Median Loss      : 4.2912
+  Stdev  Loss      : 1.4583
+  Mean   Grad Norm : 2.0410
+  Median Grad Norm : 1.9437
+  Stdev  Grad Norm : 0.5549
+  Mean   Tps       : 9,485
+  Median Tps       : 10,402
+  Stdev  Tps       : 2,989
+  Mean   Tflops    : 3.4920
+  Median Tflops    : 3.8300
+  Stdev  Tflops    : 1.1012
+  Mean   Mfu       : 1.1200%
+  Median Mfu       : 1.2300%
+  Stdev  Mfu       : 0.3516%
+
+==================================================
+| VALIDATION STATISTICS |
+==================================================
+
+##################################################
+# STATISTICS FOR RANK 0 (INTERMEDIATE STAGE)
+##################################################
+--- Rank 0 - Pipeline Throughput Stats (Loss = -1.0) ---
+Total Steps Counted: 3
+  Mean   Loss      : -1.0000
+  Median Loss      : -1.0000
+  Stdev  Loss      : 0.0000
+  Mean   Tps       : 33,281
+  Median Tps       : 36,331
+  Stdev  Tps       : 5,693
+
+##################################################
+# STATISTICS FOR RANK 1 (INTERMEDIATE STAGE)
+##################################################
+--- Rank 1 - Actual Validation Metrics (Loss > -1.0) ---
+Total Steps Counted: 3
+  Mean   Loss      : 4.9915
+  Median Loss      : 4.1652
+  Stdev  Loss      : 1.7913
+  Mean   Tps       : 30,664
+  Median Tps       : 33,207
+  Stdev  Tps       : 5,012

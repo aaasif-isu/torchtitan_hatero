@@ -29,11 +29,11 @@ __all__ = [
 
 llama3_configs = {
     "debugmodel": TransformerModelArgs(
-        dim=256, n_layers=6, n_heads=16, vocab_size=2048, rope_theta=500000
+        dim=256, n_layers=32, n_heads=16, vocab_size=2048, rope_theta=500000
     ),
     "debugmodel_flex_attn": TransformerModelArgs(
         dim=256,
-        n_layers=6,
+        n_layers=32,
         n_heads=16,
         vocab_size=2048,
         rope_theta=500000,
